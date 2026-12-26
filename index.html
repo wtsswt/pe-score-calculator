@@ -544,16 +544,25 @@ body.sheet-open { overflow: hidden; }
   .mbar-progress > i.over { background: linear-gradient(90deg, var(--warn-light), #f08a24); }
   .mbar-btn { flex-shrink: 0; height: 36px; padding: 0 16px; }
 }
+.records{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:14px;margin:10px 0 16px}
+.records label,.records button{display:inline-flex;align-items:center;gap:7px;min-height:44px}
+.records [hidden]{display:none}
+#undoSample,#saveNote{color:var(--brand-deep)}
+input[aria-invalid=true]{border-color:#ba341d!important;background:#fff1ef!important}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+@media(max-width:920px){button,.btn,.part-reset,.gender-pills button,select,summary{min-height:44px}}
+@media print{.records{display:none}}
+@media(max-width:620px){.hero{padding:12px 0}.hero .eyebrow,.hero h1{display:none}.hero #pageDesc{margin:0;font-size:14px}}
+.scroll .t tr>:first-child{position:sticky;left:0;background:var(--surface,#fff);z-index:1}
+.with-level table.t tr > :nth-child(2){position:sticky;left:var(--first);background:var(--surface);z-index:1}
+.with-level table.t thead tr > :nth-child(2){background:var(--bg-top);z-index:3}
+@media(max-width:600px){
+  .records{margin-block:4px 10px}
+  .hero{margin-block:8px;padding-block:0}
+  .card{padding-block:14px}
+  .card .row{margin-bottom:8px}
+}
 </style>
-<script>
-var _hmt = _hmt || [];
-(function() {
-  var hm = document.createElement("script");
-  hm.src = "https://hm.baidu.com/hm.js?eb111b81611c493189381dab5ab2a8bf";
-  var s = document.getElementsByTagName("script")[0];
-  s.parentNode.insertBefore(hm, s);
-})();
-</script>
 </head>
 <body>
 <!-- 脚本未运行时的提示：默认显示，页面初始化成功后由脚本移除 -->
@@ -580,10 +589,16 @@ var _hmt = _hmt || [];
   <section class="hero">
     <div class="eyebrow">学生体质健康 · 官方评分标准</div>
     <h1 id="pageTitle">体测成绩<span class="grad">计算器</span></h1>
-    <p id="pageDesc">两套官方标准可切换：《国家学生体质健康标准（2014 年修订）》覆盖小学一年级至大学四年级；北京市九年级现场考试评分标准（2023 年公布，试行）为 30 分制。选好标准、年级与性别，录入成绩即自动计分，填写内容保存在本机浏览器。</p>
+    <p id="pageDesc">国家标准覆盖小学至大学，北京市标准仅计九年级现场考试。参考档只作预览，示例中的修改不会自动保存。</p>
   </section>
 
 
+  <div class="records">
+    <label><input type="checkbox" id="remember" checked> 记住本机成绩</label>
+    <button type="button" class="btn compact" id="erase">清除本机记录</button>
+    <button type="button" class="btn compact" id="undoSample" hidden>示例中 · 恢复原记录</button>
+    <span id="saveNote" role="status"></span>
+  </div>
   <div class="layout">
     <div>
       <!-- ① 测试对象 -->
@@ -646,7 +661,7 @@ var _hmt = _hmt || [];
           <span class="acts"><button class="btn compact ghost" type="button" data-reset="body">重置</button>
         </span></h2>
         <div class="row" style="margin-top:10px">
-          <div class="field"><label for="height">身高（厘米）</label><input type="number" id="height" min="80" max="230" step="0.5" placeholder="175"></div>
+          <div class="field"><label for="height">身高（厘米）</label><input type="number" id="height" min="80" max="230" step="0.1" placeholder="175"></div>
           <div class="field"><label for="weight">体重（千克）</label><input type="number" id="weight" min="15" max="250" step="0.1" placeholder="65"></div>
           <div class="hint" id="bmiHint"></div>
         </div>
@@ -658,7 +673,7 @@ var _hmt = _hmt || [];
           <span class="acts"><button class="btn compact ghost" type="button" data-reset="func">重置</button>
         </span></h2>
         <div class="row" style="margin-top:10px">
-          <div class="field"><label for="vital">肺活量（毫升）</label><input type="number" id="vital" min="300" max="9000" step="10" placeholder="4200"></div>
+          <div class="field"><label for="vital">肺活量（毫升）</label><input type="number" id="vital" min="300" max="9000" step="1" placeholder="4200"></div>
           <div class="hint" id="vitalHint"></div>
         </div>
       </div>
@@ -1079,11 +1094,8 @@ const BONUS_CFG = {
 const G2C = {u1:'u12',u2:'u12',u3:'u34',u4:'u34'};
 
 function colIndex(cols, g){
-  const key = g[0] === 'u' ? 'u12' : g;
-  const i = cols.indexOf(key);
-  if (i >= 0) return i;
-  const j = cols.indexOf(G2C[g]);
-  return j >= 0 ? j : cols.indexOf('u');
+  const i = cols.indexOf(G2C[g] || g);
+  return i >= 0 ? i : cols.indexOf("u");
 }
 function bmiColIndex(cols, g){
   const i = cols.indexOf(g);
@@ -1305,8 +1317,30 @@ const SEXMAP = { male: "m", female: "f" };
 })();
 
 /* ---------- 工具 ---------- */
+// 先校验原始值，再查表。负数仅用于允许负值的项目。
+function validateInputs(root) {
+  const inputs = [...root.querySelectorAll('input[type=number]')];
+  inputs.forEach(el => {
+    const key = el.id || el.dataset.bjk;
+    const positive = ['in-sprint','q3_soccer','q3_basket'].includes(key);
+    const negativeOK = key === 'in-sitreach';
+    const bad = !el.validity.valid || (el.value !== '' &&
+      (positive ? el.valueAsNumber <= 0 : !negativeOK && el.valueAsNumber < 0));
+    el.setAttribute('aria-invalid', String(bad));
+  });
+  root.querySelectorAll('.timebox').forEach(box => {
+    const pair = [...box.querySelectorAll('input')];
+    if (pair.some(e => e.getAttribute('aria-invalid') === 'true') ||
+        (pair.some(e => e.value !== '') && pair.every(e => +e.value === 0))) {
+      pair.forEach(e => e.setAttribute('aria-invalid','true'));
+    }
+  });
+  return inputs.some(e => e.getAttribute('aria-invalid') === 'true');
+}
+const invalidTip = '请修正标红的成绩。计时须大于零，秒栏为 0–59，次数为非负整数。';
 function num(id){
   const el = $(id);
+  if (el && el.getAttribute('aria-invalid') === 'true') return null;
   if (!el) return null;
   const t = String(el.value).trim();
   if (t === "") return null;
@@ -1444,6 +1478,7 @@ function displayValue(it, g, sex, vals){
   return String(vals[it.id]);
 }
 function calcCN(){
+  const invalid = validateInputs($("cnPane"));
   const g = state.g, sex = SEXMAP[state.sex];
   const vals = readVals();
   const r = evaluate(g, sex, vals);
@@ -1454,8 +1489,8 @@ function calcCN(){
   $("totalBar").className = r.total > 100 ? "over" : "";
   const tag = $("gradeTag");
   if (r.filled){
-    tag.textContent = r.level.text;
-    tag.className = "grade-tag " + levelClass(r.level);
+    tag.textContent = r.filled < r.count ? "暂计 " + r.filled + "/" + r.count : r.level.text;
+    tag.className = "grade-tag " + (r.filled < r.count ? "g-fail" : levelClass(r.level));
   } else {
     tag.textContent = "未填写";
     tag.className = "grade-tag g-fail";
@@ -1464,9 +1499,9 @@ function calcCN(){
     { name: "标准分（满分 100）", val: r.filled ? r.std.toFixed(1) : "—" },
     { name: "附加分（最多 +20，可超 100）", val: r.filled ? ("+" + r.bonus) : "—" },
     { name: "已填写项", val: r.filled + " / " + r.count },
-    { name: "学年总分", val: (r.filled ? r.total.toFixed(1) : "0") + " / 100", total: true }
+    { name: r.filled === r.count ? "学年总分" : "已录入小计", val: r.std.toFixed(1) + " + " + r.bonus + " = " + r.total.toFixed(1), total: true }
   ]);
-  $("totalDen").textContent = " / 100";
+  $("totalDen").textContent = r.total > 100 ? " 含附加分" : " / 100";
   $("detailTitle").textContent = "单项明细（标准分 100 制）";
   $("detailHead").innerHTML = '<tr><th>项目</th><th class="num">权重</th><th class="num">成绩</th><th class="num">得分</th><th class="num">加权</th></tr>';
 
@@ -1489,7 +1524,8 @@ function calcCN(){
   } else if (r.filled < r.count){
     warns.push(['info', '还有 ' + (r.count - r.filled) + ' 项未填，未填项按 0 分计入。']);
   }
-  if (r.filled){
+  if (invalid) warns.push(["", invalidTip]);
+  if (r.filled === r.count){
     if (r.total >= 90) warns.push(['ok', '达到优秀（≥90），可参加评优与评奖，并可获体育奖学分。']);
     else if (r.total >= 80) warns.push(['ok', '达到良好（≥80），可参加评优与评奖。']);
     else if (r.total >= 60) warns.push(['info', '未达良好（80 分），按《标准》不能参加评优与评奖（免予执行《标准》的残疾学生除外）。']);
@@ -1524,7 +1560,7 @@ function calcCN(){
     parts.push(itemLabel(it.id, sex, g).replace(/（.*?）/g, "") + " " + v);
   }
   const et = T[K("endur", sex)], eci = colIndex(et.cols, g);
-  const esec = valueAtScore(et, eci, Number(tier));
+  const esec = eci<0 ? null : valueAtScore(et, eci, Number(tier));
   if (esec != null) parts.push(itemLabel("endur", sex, g) + " " + fmtT(esec));
   $("tierHint").textContent = "该档将填入：" + parts.join("、") +
     (Number(tier) === 90 ? "（90 分档的 BMI 按“正常”档代入，总分为 91.5）" : "");
@@ -1533,57 +1569,100 @@ function calcCN(){
 }
 
 /* ---------- 保存 ---------- */
-let saveTimer = null;
+let sample = null;
+function beginSample() {
+  if (!sample) sample = captureDraft();
+  $("undoSample").hidden = false;
+}
+function restoreSample() {
+  if (!sample) return;
+  const draft = sample;
+  sample = null;
+  $("undoSample").hidden = true;
+  restoreDraft(draft);
+}
+$("undoSample").onclick = restoreSample;
+function storageKey() { return SAVE_KEY + "-private"; }
+function syncPrivacy() {
+  try {
+    if ($("remember").checked) {
+      localStorage.removeItem(storageKey());
+      $("saveNote").textContent = "";
+      save();
+    } else {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.setItem(storageKey(), "1");
+      $("saveNote").textContent = "仅本次打开有效";
+    }
+  } catch { $("saveNote").textContent = "本机存储不可用"; }
+}
+try { $("remember").checked = !localStorage.getItem(storageKey()); } catch {}
+$("remember").onchange = syncPrivacy;
+$("erase").onclick = () => {
+  if (!confirm("清除本页全部成绩和本机记录？")) return;
+  $("remember").checked = false;
+  syncPrivacy();
+  location.reload();
+};
+function canSave() { return !sample && $("remember").checked; }
 function save(){
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      const o = readSaved() || {};
-      o.std = state.std;
-      if (state.std === "bj") o.bj = snapshotBJ();
-      else o.cn = snapshot();
-      localStorage.setItem(SAVE_KEY, JSON.stringify(o));
-    } catch (e) {}
-  }, 200);
+  if (!canSave()) return;
+  try {
+    const data = readSaved() || {};
+    data.std = state.std;
+    data[state.std] = captureDraft();
+    localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+  } catch { $("saveNote").textContent = "本机存储不可用"; }
+}
+function captureDraft(){
+  return state.std === "bj" ? JSON.parse(JSON.stringify(snapshotBJ())) : snapshot();
+}
+function restoreDraft(data){
+  if (state.std === "bj") { applyBJSaved(data); renderBJ(); }
+  else { restore(data); refreshPlaceholders(); }
+  calc();
 }
 function readSaved(){
   try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { return null; }
 }
-function applySaved(o){
-  if (!o) return;
-  ["height","weight","vital","endurMin","endurSec"].forEach(id => {
-    const e = $(id); if (e && o[id] != null) e.value = o[id];
-  });
-  document.querySelectorAll("input[data-fit]").forEach(e => { if (o[e.id] != null) e.value = o[e.id]; });
+/* 标准不变时，同名项目沿用输入。往返跑、800 米和 1000 米分开记录。 */
+const timeDrafts = {};
+const fieldDrafts = {};
+function timeKey(){
+  if (state.std === "bj") return "bj-" + state.sex;
+  if (stageOf(state.g) === "p56") return "shuttle";
+  return "cn-" + state.sex;
 }
-
-/* ---------- 交互 ---------- */
-function onGradeOrSexChange(){
-  if (state.std === "bj"){
-    renderBJ();
-    renderRules();
-    calc();
-    return;
+function swapGroup(update){
+  restoreSample();
+  const isBJ = state.std === "bj";
+  if (isBJ) {
+    timeDrafts[timeKey()] = [bj.vals.q1m, bj.vals.q1s];
+  } else {
+    if ($("endurMin")) timeDrafts[timeKey()] = [$("endurMin").value, $("endurSec").value];
+    document.querySelectorAll("input[data-fit]").forEach(el => {
+      if (el.id.startsWith("in-")) fieldDrafts[el.id] = el.value;
+    });
   }
-  const snap = snapshot();
-  renderPhys(null);
-  // 保留仍存在的输入值
-  Object.keys(snap).forEach(k => {
-    if (k === "grade" || k === "sex") return;
-    const e = $(k);
-    if (e && snap[k] != null) e.value = snap[k];
-  });
+  update();
+  const [m="", sec=""] = timeDrafts[timeKey()] || [];
+  if (isBJ) {
+    bj.vals.q1m = m;
+    bj.vals.q1s = sec;
+    renderBJ();
+  } else {
+    renderPhys({...fieldDrafts, endurMin:m, endurSec:sec});
+  }
   renderRules();
   calc();
 }
-$("grade").addEventListener("change", () => { state.g = $("grade").value; onGradeOrSexChange(); });
+$("grade").addEventListener("change", () => { swapGroup(() => state.g = $("grade").value); });
 $("stdSel").addEventListener("change", () => { setStd($("stdSel").value); });
 $("genderPills").addEventListener("click", e => {
   const b = e.target.closest("button[data-g]");
   if (!b) return;
-  state.sex = b.dataset.g;
+  swapGroup(() => state.sex = b.dataset.g);
   document.querySelectorAll("#genderPills button").forEach(x => x.classList.toggle("active", x === b));
-  onGradeOrSexChange();
 });
 document.addEventListener("input", e => {
   if (!e.target.matches("input")) return;
@@ -1597,6 +1676,7 @@ document.addEventListener("input", e => {
 
 /* 参考档位填入 */
 $("fillTier").addEventListener("click", () => {
+  beginSample();
   const g = state.g, sex = SEXMAP[state.sex];
   const target = Number($("tierSel").value);
   const bc = BMI[sex], bci = bmiColIndex(bc.cols, g);
@@ -1644,6 +1724,10 @@ document.querySelectorAll("[data-reset]").forEach(b => {
   });
 });
 $("resetAll").addEventListener("click", () => {
+  restoreSample();
+  Object.keys(timeDrafts).forEach(k => delete timeDrafts[k]);
+  Object.keys(fieldDrafts).forEach(k => delete fieldDrafts[k]);
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
   ["height","weight","vital","endurMin","endurSec"].forEach(id => { const e = $(id); if (e) e.value = ""; });
   document.querySelectorAll("input[data-fit]").forEach(e => e.value = "");
   bj.vals = {}; bj.moves = {}; bj.perf = {};
@@ -1943,7 +2027,7 @@ function renderBJ(){
       BJ_Q2_OPTS[sex].map(o => '<option value="' + o.id + '"' + (o.id === bj.q2 ? " selected" : "") + '>' + o.label + '</option>').join("") +
     '</select></div>' +
     '<div class="field"><label>' + o2.label + '（' + o2.unit + '）</label>' +
-      '<input type="number" data-bjk="q2_' + o2.id + '" step="' + (o2.kind === "dec" ? "0.1" : "1") + '" placeholder="' + full2 + '" value="' + (bj.vals["q2_" + o2.id] || "") + '"></div>' +
+      '<input type="number" data-bjk="q2_' + o2.id + '" step="' + (o2.kind === "dec" ? "0.01" : "1") + '" placeholder="' + full2 + '" value="' + (bj.vals["q2_" + o2.id] || "") + '"></div>' +
     '<div class="hint">满分线 ' + full2 + ' ' + o2.unit + '</div>';
 
   /* ④ 运动能力Ⅰ */
@@ -1959,7 +2043,7 @@ function renderBJ(){
       '</div></div>';
   } else {
     in3 = '<div class="field"><label>' + o3.label.replace(/^.*— /, "") + '（' + o3.unit + '）</label>' +
-      '<input type="number" data-bjk="q3_' + o3.id + '" step="' + (o3.kind === "int" ? "1" : "0.1") + '" placeholder="' + (full3 == null ? "" : full3) + '" value="' + (bj.vals["q3_" + o3.id] || "") + '"></div>';
+      '<input type="number" data-bjk="q3_' + o3.id + '" step="' + (o3.kind === "int" ? "1" : "0.01") + '" placeholder="' + (full3 == null ? "" : full3) + '" value="' + (bj.vals["q3_" + o3.id] || "") + '"></div>';
   }
   $("bjQ3").innerHTML =
     '<div class="field wide"><label>选考项目</label><select data-bjsel="q3">' +
@@ -1991,35 +2075,35 @@ function renderBJ(){
 
 /* ---------- 北京：计分 ---------- */
 function bjScore(){
+  validateInputs($("bjPane"));
+  const valid = key => {
+    const e = document.querySelector('[data-bjk="' + key + '"]');
+    return e && e.getAttribute("aria-invalid") !== "true" && e.value !== "" ? +e.value : null;
+  };
+  const seconds = (m,s) => {
+    const a = valid(m), b = valid(s);
+    return a == null && b == null ? null : (a || 0)*60 + (b || 0);
+  };
   const sex = bjSex();
   const items = [];
 
   const c1 = sex === "m" ? "r1000" : "r800";
   const i1 = BJ_S1_COLS.findIndex(c => c.k === c1);
-  const m = bj.vals.q1m, s = bj.vals.q1s;
-  const v1 = ((m == null || m === "") && (s == null || s === "")) ? null : (parseFloat(m) || 0) * 60 + (parseFloat(s) || 0);
+  const v1 = seconds("q1m","q1s");
   items.push({ name: sex === "m" ? "素质项目Ⅰ · 1000 米跑" : "素质项目Ⅰ · 800 米跑",
     short: sex === "m" ? "素质Ⅰ · 1000 米" : "素质Ⅰ · 800 米", max: 8,
     txt: v1 == null ? "—" : fmtT(v1), score: v1 == null ? null : bjLook(BJ_S1, i1, "mmss", v1) });
 
   const o2 = BJ_Q2_OPTS[sex].find(x => x.id === bj.q2);
   const i2 = BJ_S1_COLS.findIndex(c => c.k === o2.col);
-  const r2 = bj.vals["q2_" + o2.id];
-  const v2 = (r2 == null || r2 === "") ? null : parseFloat(r2);
+  const v2 = valid("q2_" + o2.id);
   items.push({ name: "素质项目Ⅱ · " + o2.label, short: "素质Ⅱ · " + o2.label, max: 8,
     txt: v2 == null ? "—" : bjShow(v2, o2.kind) + " " + o2.unit,
     score: v2 == null ? null : bjLook(BJ_S1, i2, o2.kind, v2) });
 
   const o3 = BJ_Q3_OPTS.find(x => x.id === bj.q3);
   const i3 = BJ_S2_COLS.findIndex(c => c.k === o3.id + "_" + sex);
-  let v3 = null;
-  if (o3.id === "swim"){
-    const mm = bj.vals.q3_swim_m, ss = bj.vals.q3_swim_s;
-    if (!((mm == null || mm === "") && (ss == null || ss === ""))) v3 = (parseFloat(mm) || 0) * 60 + (parseFloat(ss) || 0);
-  } else {
-    const rr = bj.vals["q3_" + o3.id];
-    if (rr != null && rr !== "") v3 = parseFloat(rr);
-  }
+  const v3 = o3.id === "swim" ? seconds("q3_swim_m","q3_swim_s") : valid("q3_" + o3.id);
   items.push({ name: "运动能力Ⅰ · " + o3.label.replace(/（.*?）/, ""),
     short: "能力Ⅰ · " + o3.label.replace(/（.*?）/, "").replace(/^\S+ — /, ""), max: o3.max,
     txt: v3 == null ? "—" : bjShow(v3, o3.kind) + (o3.kind === "mmss" ? "" : " " + o3.unit),
@@ -2052,7 +2136,7 @@ function calcBJ(){
 
   const tag = $("gradeTag");
   if (filled){
-    tag.textContent = "得分率 " + rate.toFixed(1) + "%";
+    tag.textContent = filled < 4 ? "暂计 " + filled + "/4" : "得分率 " + rate.toFixed(1) + "%";
     tag.className = "grade-tag " + (rate >= 90 ? "g-excellent" : rate >= 80 ? "g-good" : rate >= 60 ? "g-pass" : "g-fail-red");
   } else {
     tag.textContent = "未填写";
@@ -2072,6 +2156,7 @@ function calcBJ(){
   }).join("");
 
   const warns = [];
+  if ($("bjPane").querySelector('[aria-invalid=true]')) warns.push(["",invalidTip]);
   if (!filled) warns.push(["info", "填写任意一项成绩或勾选动作即开始计分。"]);
   else if (filled < 4) warns.push(["info", "还有 " + (4 - filled) + " 项未填，未填项按 0 分计入。"]);
   if (bj.q3 === "swim"){
@@ -2134,6 +2219,7 @@ function renderBJRules(){
 
 /* ---------- 北京：填入 / 重置 ---------- */
 function bjFill(kind){
+  beginSample();
   const sex = bjSex();
   if (kind === "q1"){
     const ci = BJ_S1_COLS.findIndex(c => c.k === (sex === "m" ? "r1000" : "r800"));
@@ -2200,8 +2286,13 @@ function syncPaneUI(){
   $("bjGradeField").hidden = !isBJ;
   $("objFull").textContent = isBJ ? "北京市现场考试只考九年级，无年级可选" : "年级与性别决定适用的评分表与权重";
 }
+let cnSex = "male", bjGender = "male";
 function setStd(v){
+  if (state.std==="cn") cnSex=state.sex; else bjGender=state.sex;
+  restoreSample();
   const cnSnap = snapshot();
+  state.sex = v === "cn" ? cnSex : bjGender;
+  document.querySelectorAll("#genderPills button").forEach(x => x.classList.toggle("active",x.dataset.g===state.sex));
   state.std = v;
   $("stdSel").value = v;
   syncPaneUI();
@@ -2256,20 +2347,21 @@ function boot(){
   const saved = readSaved() || {};
   state.std = saved.std === "bj" ? "bj" : "cn";
   const cnSaved = saved.cn || (saved.grade ? saved : null);
-  if (cnSaved){
-    if (cnSaved.grade) state.g = cnSaved.grade;
-    if (cnSaved.sex) state.sex = cnSaved.sex;
-  }
-  if (state.std === "bj" && saved.bj && saved.bj.sex) state.sex = saved.bj.sex;
+  if (cnSaved?.grade) state.g = cnSaved.grade;
+  cnSex = cnSaved?.sex || "male";
+  bjGender = saved.bj?.sex || "male";
   applyBJSaved(saved.bj);
 
+  // 先按国家标准草稿的性别还原动态字段，再切到上次打开的标准。
+  state.sex = cnSex;
+  renderPhys(cnSaved);
+  refreshPlaceholders();
+  if (state.std === "bj") state.sex = bjGender;
   $("grade").value = state.g;
   $("stdSel").value = state.std;
   document.querySelectorAll("#genderPills button").forEach(b => b.classList.toggle("active", b.dataset.g === state.sex));
   syncPaneUI();
 
-  renderPhys(null);
-  applySaved(cnSaved);
 
   if (state.std === "bj"){
     renderBJ();
@@ -2282,6 +2374,15 @@ function boot(){
   const jw = $("jsWarn"); if (jw) jw.remove();
 }
 boot();
+$("ruleTables").addEventListener("toggle", e => {
+  if (!e.target.open) return;
+  const cell = e.target.querySelector(".hl"), box = e.target.querySelector(".scroll");
+  if (box && box.querySelector("th")?.textContent === "等级") {
+    box.style.setProperty("--first", box.querySelector("th").offsetWidth+"px");
+    box.classList.add("with-level");
+  }
+  if (cell && box) box.scrollLeft = cell.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - box.clientWidth/2;
+},true);
 
 /* ---------- 移动端底部总分条 ---------- */
 /* 只做数值镜像与滚动定位，不参与任何计分逻辑；桌面端由 CSS 隐藏 */
@@ -2297,7 +2398,7 @@ function initMobileBar(){
     mScore.textContent = srcScore.textContent;
     mScore.classList.toggle("over", srcScore.parentNode.classList.contains("over"));
     mDen.textContent = srcDen.textContent.replace(/^\s*\/\s*/, "/ ");
-    mGrade.textContent = srcTag.textContent;
+    mGrade.textContent = (sample ? "示例 · " : "") + srcTag.textContent;
     mGrade.className = "mbar-grade grade-tag " +
       (srcTag.className.replace(/\bgrade-tag\b/g, "").trim() || "g-fail");
     mBar.style.width = srcBar.style.width || "0%";
@@ -2383,7 +2484,7 @@ function cardData(){
       score: filled ? total.toFixed(1) : "0",
       den: "/ 30",
       over: false,
-      tag: filled ? "得分率 " + rate.toFixed(1) + "%" : "未填写",
+      tag: filled < 4 ? "暂计 " + filled + "/4" : "得分率 " + rate.toFixed(1) + "%",
       tone: !filled ? "none" : rate >= 90 ? "excellent" : rate >= 80 ? "good" : rate >= 60 ? "pass" : "fail",
       ratio: filled ? Math.max(0, Math.min(1, rate / 100)) : 0,
       head: ["项目", "成绩", "得分"],
@@ -2405,10 +2506,10 @@ function cardData(){
     title: "国家学生体质健康标准（2014 年修订）",
     who: gname + " · " + (state.sex === "male" ? "男生" : "女生"),
     score: r.filled ? r.total.toFixed(1) : "0",
-    den: "/ 100",
+    den: r.total > 100 ? " 含附加分" : "/ 100",
     over: r.filled && r.total > 100,
-    tag: r.filled ? r.level.text + (r.bonus > 0 ? "　附加分 +" + r.bonus : "") : "未填写",
-    tone: !r.filled ? "none" : r.level.key,
+    tag: r.filled < r.count ? "暂计 " + r.filled + "/" + r.count : r.level.text + (r.bonus > 0 ? "　附加分 +" + r.bonus : ""),
+    tone: r.filled < r.count ? "none" : r.level.key,
     ratio: r.filled ? Math.max(0, Math.min(1, r.total / 100)) : 0,
     head: ["项目", "成绩", "得分"],
     rows: r.items.map(it => ({
@@ -2640,6 +2741,8 @@ function closeImgSheet(){
 /* 只生成并预览，不落盘：存到哪里由用户自己决定 */
 function saveCardImage(){
   const d = cardData();
+  if ($(state.std+"Pane").querySelector('[aria-invalid=true]')) return toast("请先修正标红的成绩");
+  if (sample) d.title = "示例 · " + d.title;
   if (!d.filled){
     toast("先录入至少一项成绩，再来生成图片");
     return;
