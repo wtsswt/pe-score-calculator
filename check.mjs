@@ -36,6 +36,15 @@ for (const sex of ["m", "f"]) {
 for (const [situp, bonus] of [[56,0],[57,0],[58,1],[60,2],[66,7],[69,10],[70,10]]) {
   assert.equal(scoreItem({id:"situp"}, "u1", "f", {situp}).bonus, bonus);
 }
+// 大一男、女生分别比满分线快 4 秒、5 秒时首次加分。
+for (const [sex, baseline, first, maximum] of [["m", 197, 4, 35], ["f", 198, 5, 50]]) {
+  for (const [cut, expected] of [[0, 0], [first - 1, 0], [first, 1], [maximum, 10], [maximum + 1, 10]]) {
+    const seconds = baseline - cut;
+    const input = { endurMin: Math.floor(seconds / 60), endurSec: seconds % 60 };
+    assert.equal(scoreItem({id: "endur"}, "u1", sex, input).bonus, expected, sex + " " + cut);
+  }
+}
+
 for (const [points, grade] of [[59.9,"fail"],[60,"pass"],[79.9,"pass"],[80,"good"],[89.9,"good"],[90,"excellent"]]) {
   assert.equal(levelOf(points, false).key, grade);
 }
@@ -44,4 +53,4 @@ for (const [column, seconds] of [[10,145],[11,160]]) {
   assert.equal(bjLook(BJ_S2, column, "mmss", seconds), 6);
   assert.equal(bjLook(BJ_S2, column, "mmss", seconds + 1), 5.5);
 }
-console.log("已核对 32 组肺活量边界和权重、女生附加分、等级与北京游泳分档");
+console.log("已核对 32 组肺活量边界和权重、女生仰卧起坐及男女耐力跑附加分、等级与北京游泳分档");

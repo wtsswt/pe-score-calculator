@@ -1209,7 +1209,13 @@ function bmiLabel(g, sex, bmi){
   if (bmi < conf.ob[ci]) return '超重';
   return '肥胖';
 }
-function bonusFor(itemId, sex, g, raw, t, ci, score){
+// 先按单项规则取整，再按达到的阈值个数加分。
+function tierBonus(excess, config) {
+  const earned = config.steps.filter(step => excess >= step).length;
+  return Math.min(config.max, earned);
+}
+
+function bonusFor(itemId, sex, g, raw, t, ci){
   const st = stageOf(g);
   if (st === 'mid'){
     if (itemId === 'pull' && sex === 'm'){
@@ -1220,17 +1226,13 @@ function bonusFor(itemId, sex, g, raw, t, ci, score){
       const base = valueAtScore(t, ci, 100);
       const excess = Math.round(raw - base);
       const cfg = BONUS_CFG.situp;
-      let b = 0;
-      for (const s of cfg.steps) if (excess >= s) b++;
-      return Math.max(0, Math.min(cfg.max, b));
+      return tierBonus(excess, cfg);
     }
     if (itemId === 'endur'){
       const base = valueAtScore(t, ci, 100);
       const cut = Math.floor(base - raw);
       const cfg = BONUS_CFG['endur' + sex.toUpperCase()] || BONUS_CFG.endurM;
-      let b = 0;
-      for (const s of cfg.steps) if (cut >= s) b++;
-      return Math.max(0, Math.min(cfg.max, b));
+      return tierBonus(cut, cfg);
     }
     return 0;
   }
@@ -1257,7 +1259,7 @@ function scoreItem(item, g, sex, vals){
     const sec = (m || 0) * 60 + (s || 0);
     if (!(sec > 0)) return {id, filled:false, score:0, bonus:0, text:'', sub:''};
     const sc = lookup(t, ci, sec);
-    return {id, filled:true, score:sc, bonus:bonusFor(id, sex, g, sec, t, ci, sc),
+    return {id, filled:true, score:sc, bonus:bonusFor(id, sex, g, sec, t, ci),
             sec: sec, sub: '标准 ' + fmtTime(valueAtScore(t, ci, 100)) + ' = 100 分'};
   }
   const v = vals[id];
@@ -1265,7 +1267,7 @@ function scoreItem(item, g, sex, vals){
     return {id, filled:false, score:0, bonus:0, text:'', sub:''};
   }
   const sc = lookup(t, ci, v);
-  return {id, filled:true, score:sc, bonus:bonusFor(id, sex, g, v, t, ci, sc),
+  return {id, filled:true, score:sc, bonus:bonusFor(id, sex, g, v, t, ci),
           sub: '标准 ' + valueAtScore(t, ci, 100) + ' = 100 分'};
 }
 function evaluate(g, sex, vals){
@@ -1428,7 +1430,7 @@ function renderPhys(keep){
   $("physFields").innerHTML = list.map(it => fieldHTML(it, g, sex)).join("");
   const sum = list.reduce((a, b) => a + b.w, 0);
   $("physFull").textContent = "共 " + list.length + " 项 · 权重合计 " + sum + "%";
-  let d = st === "mid"
+  const d = st === "mid"
     ? "初中、高中、大学组别：50 米跑、坐位体前屈、立定跳远、引体向上（男）/ 1 分钟仰卧起坐（女）、1000 米跑（男）/ 800 米跑（女）。"
     : (st === "p56"
       ? "小学五、六年级：50 米跑、坐位体前屈、1 分钟跳绳、1 分钟仰卧起坐、50 米 × 8 往返跑。"
@@ -1632,7 +1634,7 @@ function restoreDraft(data){
   calc();
 }
 function readSaved(){
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { return null; }
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return null; }
 }
 /* 标准不变时，同名项目沿用输入。往返跑、800 米和 1000 米分开记录。 */
 const timeDrafts = {};
@@ -1748,8 +1750,7 @@ $("tierSel").addEventListener("change", () => { refreshPlaceholders(); calc(); }
 /* ---------- 评分表 ---------- */
 function tableHTML(tk, title, note){
   const t = T[tk];
-  const g = state.g, sex = SEXMAP[state.sex];
-  const cur = colIndex(t.cols, g);
+  const cur = colIndex(t.cols, state.g);
   let h = '<details><summary>' + title + (note ? '（' + note + '）' : '') + '</summary><div class="scroll"><table class="t"><thead><tr><th>得分</th>';
   t.cols.forEach((c, i) => { h += '<th class="' + (i === cur ? "hl" : "") + '">' + CN[c] + '</th>'; });
   h += '</tr></thead><tbody>';
@@ -2316,10 +2317,14 @@ function setStd(v){
   }
 }
 function calc(){
-  state.std === "bj" ? calcBJ() : calcCN();
+  if (state.std === "bj") calcBJ();
+  else calcCN();
   if (window.__syncMbar) window.__syncMbar();
 }
-function renderRules(){ state.std === "bj" ? renderBJRules() : renderCNRules(); }
+function renderRules() {
+  if (state.std === "bj") renderBJRules();
+  else renderCNRules();
+}
 
 /* 北京区按钮 */
 document.querySelectorAll("[data-bjfill]").forEach(b => {
